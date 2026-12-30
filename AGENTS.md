@@ -36,7 +36,10 @@ any engine behaviour you change.
 - The `.fh` source string is the single source of truth. It changes only
   through `applySource` (text edits) or `commitDoc` (designer edits) in
   `hooks/useFhDocument.ts` — never set it any other way (undo/redo integrity).
-- Designer edits must produce new trees via `lib/treeEdit.ts` (no mutation).
+- Blocks editor edits must produce new trees via `lib/treeEdit.ts` (no
+  mutation). Design edits go through `lib/layerEdits.ts`, run by `useDesign`.
+- Layers live in `#:` comments and only describe the folders: the folders in
+  the file are what is made. Never let an edit write layers that don't match.
 - Comments are part of the document model. Anything that builds or copies an
   `FhDocument` must carry `headerComments`, `rootComments`,
   `templateComments`, `trailingComments` and each node's `comments`.

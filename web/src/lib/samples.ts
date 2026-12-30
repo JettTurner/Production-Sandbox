@@ -1,6 +1,6 @@
 /**
- * The bundled examples (public/samples/*.fh): what the New dialog and the
- * menu list, in this order. Each one is small enough to read at a glance and
+ * The bundled examples (public/samples/*.fh): what the menu lists
+ * under Examples, in this order. Each one is small enough to read at a glance and
  * shows one feature of the app. scripts/verify.ts checks this list against
  * the files.
  */
@@ -58,9 +58,6 @@ export const SAMPLES: SampleInfo[] = [
     shows: "A large structure from small blocks",
   },
 ];
-
-/** The structure a brand-new profile opens on (not listed as an example). */
-export const STARTUP_SAMPLE = "startup";
 
 const cache = new Map<string, Promise<string>>();
 

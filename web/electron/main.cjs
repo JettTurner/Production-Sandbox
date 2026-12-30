@@ -15,10 +15,11 @@ const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
 
 // Matches .header in src/index.css (--header-h) and its palette variables
 // (--bg-elev / --text) so the native window controls blend into the app's own
-// header. Keep these three in sync with the stylesheet.
-const TITLEBAR_HEIGHT = 50;
-const TITLEBAR_COLOR = "#191c1f";
-const TITLEBAR_SYMBOL_COLOR = "#eceae4";
+// header. These are the light theme; the page reports a change of theme through
+// its theme-color tag, handled in createWindow.
+const TITLEBAR_HEIGHT = 60;
+const TITLEBAR_COLOR = "#ffffff";
+const TITLEBAR_SYMBOL_COLOR = "#18202a";
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -40,7 +41,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     title: "Folder Hierarchy Studio",
-    backgroundColor: "#121416",
+    backgroundColor: "#eef2f6",
     autoHideMenuBar: true,
     // The app's own header becomes the title bar: it is a CSS drag region and
     // Windows draws min/max/close on top of it via the overlay below.
@@ -56,6 +57,14 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
     },
+  });
+
+  // Repaint the window buttons when the app switches between light and dark.
+  win.webContents.on("did-change-theme-color", (_event, color) => {
+    if (!/^#[0-9a-f]{6}/i.test(color ?? "")) return;
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+    const dark = r * 0.3 + g * 0.6 + b * 0.1 < 128;
+    win.setTitleBarOverlay?.({ color: color.slice(0, 7), symbolColor: dark ? "#eceae4" : TITLEBAR_SYMBOL_COLOR, height: TITLEBAR_HEIGHT });
   });
 
   // Open target=_blank links in the system browser instead of a new window.

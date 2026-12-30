@@ -26,7 +26,20 @@ npm run typecheck
 
 ---
 
-## The workspace
+## The app
+
+| Screen | What it is for |
+| --- | --- |
+| **Start** | Pick what you are organizing, type your own names, and see the folders before you begin. Everything you have made is listed here too. |
+| **Design** | On the left, the **layers** your folders are sorted by (clients, then years, then projects, then departments), with your own names. On the right, the folders they make, live. **Edit by hand** swaps the layers for a panel that changes any single folder. |
+| **Try it** | Walk one job through the folders, one everyday question at a time: where does this file go, who gets it next, what if this client is different. It points at what doesn't hold up and takes you to the spot in Design. |
+| **Blocks editor** (`⋯` menu) | Every reusable block, three ways to look at them, and the `.fh` text. |
+
+**Layers** can be added, renamed, reordered, numbered, named later (you type the name when the folders are made) or different for each folder above them (each country has its own regions). Files from before layers open unchanged; **Find the layers** turns folders that already repeat into layers without changing any of them.
+
+**Make** (the blue button) creates the folders, after showing what is new and what already exists.
+
+## The Blocks editor
 
 Three panes, always visible on a desktop:
 
@@ -48,11 +61,9 @@ A **block** is a reusable set of folders. In the `.fh` file a block is a `@templ
 | **Columns** | Big, deep structures. One column per level, like a file browser, so you only ever read one short list. Selecting a block shows what is inside it. |
 | **List** | Seeing everything at once and bulk rearranging: the whole section as one indented list, with drag and drop and Expand / Collapse all. |
 
-### New: start from a kit
+### Starter blocks
 
-**New** opens a gallery of starting points, and whatever you pick is shown in a live preview before anything is replaced. **Guided setup** asks a few plain questions (how you sort your work, which departments / years / clients, what every project gets) and builds the structure. You can also start blank, copy the layout of a folder you already have, or open one of the examples: photo shoots, client work, a book series, home paperwork, a video channel, a code project and a whole creative studio. Each example is small and shows one feature.
-
-The sidebar also offers **starter blocks** (Project, Work stages, Dated folder, Years, Client, Months and more) that are added to the structure in one click.
+The sidebar offers **starter blocks** (Project, Work stages, Dated folder, Years, Client, Months and more) that are added to the structure in one click.
 
 ### Features
 
@@ -70,11 +81,11 @@ The sidebar also offers **starter blocks** (Project, Work stages, Dated folder, 
 | **Expand / collapse all** | In List view (folders only, or folders and blocks), and above the preview. |
 | **Undo / redo** | `Ctrl+Z` / `Ctrl+Y`, 100 steps. |
 | **Fill-in names** | A name with a blank in braces, such as `{Client}` or `{yymmdd}_{Project}`, asks for the words when you create folders. `{date}`, `{year}`, `{yy}`, `{month}`, `{day}` and `{yymmdd}` fill themselves in from today's date. |
-| **Import a folder** | `⋯` → Import a folder, or from New: reads a folder that already exists and turns it into a structure you can edit. *Chrome, Edge, or the desktop app.* |
-| **Picks up where you left off** | The app reopens your last structure, and recent files are listed for reopening. |
+| **Copy a folder you have** | On the start screen and under `⋯`: reads a folder that already exists and turns it into a structure you can edit. *Chrome, Edge, or the desktop app.* |
+| **Nothing gets lost** | Everything you work on is kept in the app as you go and listed on the start screen, whether or not it was saved to a file. The app reopens where you left it. |
 | **Path back** | Going into a block from anywhere shows the way back at the top of the editor. |
-| **Light / dark theme** | Under the `⋯` menu; remembered. The desktop title bar stays dark. |
-| **Examples, What's new** | Under the `⋯` menu. Examples are also in New, with a preview. |
+| **Light / dark theme** | Light to begin with; dark is under the `⋯` menu and remembered. |
+| **Examples, What's new** | Under the `⋯` menu. |
 
 ---
 
@@ -127,6 +138,7 @@ v1.2/          # a folder, even though the name contains a dot
 
 - **Files vs folders.** A name containing a `.` is a **file**; everything else is a **folder**. End a name with `/` to make it a folder regardless (`v1.2/`). Anything that has children is a folder.
 - **Comments** are whole lines starting with `#`. They are kept, attached to whatever line follows them.
+- **Layers** are written as comments that start with `#:` above a top folder, such as `#: sorted by Clients = Acme | Bolt` and `#: then by Years = 2026 | 2027`. Any tool that skips comments reads the file as before. If the folders are changed so they no longer match, the folders win and the layers are left out.
 - **Colors**: a trailing `#hex` on `@root` or `@template NAME` is display-only; it never reaches disk.
 - **Templates** may insert other templates. Circular inserts (`A -> B -> A`) and missing templates are reported as errors.
 
@@ -162,10 +174,10 @@ web/
 ├── scripts/ui-check.mjs     # browser checks of the built app (npm run test:ui)
 ├── electron/main.cjs        # desktop shell
 └── src/
-    ├── lib/                 # format engine: parser, serializer, resolver, validate, ids, treeEdit, kit, blanks, dnd, session, export, folders
-    ├── hooks/               # useFhDocument: source text, parsed doc, undo/redo, saved state
-    ├── components/          # Sidebar, EditorPane, BlocksView, ColumnsView, Designer (List), NewDialog, OutputPane, …
-    └── App.tsx              # shell: layout, file I/O, template operations
+    ├── lib/                 # format engine: parser, serializer, resolver, validate, ids, treeEdit, layers, layerEdits, presets, trial, library, kit, blanks, dnd, session, export, folders
+    ├── hooks/               # useFhDocument: source text, parsed doc, undo/redo, saved state; useDesign: Design and Try it
+    ├── components/          # StartScreen, DesignView, TryView, BlocksEditor and its panes, CreateDialog, …
+    └── App.tsx              # shell: which screen, header and menu, opening, saving and keeping
 ```
 
 `docs/structure.md` describes every file. The legacy desktop tool lives on in `pbkstruct_gui.py` (reference only).

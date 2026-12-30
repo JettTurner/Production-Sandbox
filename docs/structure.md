@@ -46,6 +46,15 @@ src
   now produces a warning.
 - Lines starting with `#` are comments. They are kept: each block of comment
   lines is attached to the line that follows it.
+- Comments starting with `#:` are read by Design. Above a top folder they hold
+  its **layers**, in order:
+  `#: sorted by Clients = Acme | Bolt`, `#: then by Projects (named later) =
+  {Project}`, `#: then by Departments (numbered, own folders in each) = 01_Plan
+  | 02_Design`; the options are `numbered`, `named later`, `own folders in each`
+  and `different in each`. `#: different` marks a folder made different by
+  hand, `#: kind studio` in the header says which preset it began as. To every
+  other reader they are comments, and what is made always comes from the
+  folders: layers that no longer match them are dropped.
 
 ### Data flow
 
@@ -105,9 +114,8 @@ name and path validated (`lib/validate.ts`).
     │   ├── Production-Sandbox_Icon.svg ← source of truth for all app icons
     │   ├── Production-Sandbox_Icon.ai/.png ← raw design assets
     │   ├── icon.png           ← GENERATED 256px PNG
-    │   └── samples/           ← the bundled examples (New dialog and ⋯ menu → Examples);
+    │   └── samples/           ← the bundled examples (⋯ menu → Examples);
     │       │                     listed, with their descriptions, in src/lib/samples.ts
-    │       ├── startup.fh     ← loaded on a brand-new profile; not listed as an example
     │       ├── photo-shoots.fh    ← fill-in names
     │       ├── client-work.fh     ← a block inside a block
     │       ├── book-series.fh     ← one block used many times
@@ -117,6 +125,7 @@ name and path validated (`lib/validate.ts`).
     │       └── studio.fh          ← a large structure from small blocks
     ├── scripts/
     │   ├── verify.ts          ← headless regression suite (npm run verify)
+    │   ├── verify-layers.ts   ← the part of it for Design and Try it, with random edits
     │   ├── fixtures/          ← big real-world .fh files (vizlab, office-directory) used
     │   │                         only by verify.ts and ui-check.mjs; not shipped in the app
     │   ├── ui-check.mjs       ← the built app driven in a browser (npm run test:ui)
@@ -124,10 +133,10 @@ name and path validated (`lib/validate.ts`).
     └── src/
         ├── main.tsx           ← React bootstrap (mounts <App/>; adds html.electron;
         │                         mounts Vercel <Analytics/> on the web build only)
-        ├── App.tsx            ← application shell: layout, file I/O, template operations
+        ├── App.tsx            ← application shell: which screen, header and menu, opening, saving, keeping
         ├── index.css          ← ALL styling (single stylesheet, dark + light themes)
         ├── vite-env.d.ts      ← Vite client types + File System Access API typings
-        ├── hooks/             ← useFhDocument (document state)
+        ├── hooks/             ← useFhDocument (document state), useDesign, useKeepFocus
         ├── components/        ← UI (see below)
         └── lib/               ← pure logic (see below)
 ```
@@ -138,24 +147,42 @@ name and path validated (`lib/validate.ts`).
 
 ### `web/src/App.tsx` — application shell
 
-Composes the header, the three panes, the status bar, the mobile tab bar, the
-Create dialog and toasts. Owns UI state only: selected section (Root or a
-template), editor mode (Tree / Source), mobile tab, pane widths, the open
-file's name and `FileSystemFileHandle`.
+Shows one of four screens (`Mode` in `lib/session.ts`): `start`
+(`StartScreen`), `design` (`DesignView`), `try` (`TryView`) or `blocks`
+(`BlocksEditor`), under the header with its ⋯ menu. Also the Create and What's
+new dialogs and the toasts.
 
 - **Derived output** (memoized): `resolveDoc(doc)` → `planTree(...)` →
-  `countNodes(plan.tree)`, plus `countTemplateUses` and display `colors`
-  (file colors, with palette fallbacks by position for templates that have
-  none; nothing is written until the user picks a color).
+  `countNodes(plan.tree)`, shared by the Make button, Design's problems and the
+  Blocks editor.
+- **Keeping**: everything opened or begun has a `keptId` and is written to the
+  list in `lib/library.ts` half a second after each change, so no screen asks
+  "discard changes?" (only when keeping failed). `leave()` runs before anything
+  else is opened. The open structure also goes to `lib/session.ts`, at once
+  when the page is closed.
 - **File I/O**: `openFile` / `save` / `saveAs`. With the File System Access
   API the handle from Open, Save-as or a drag-and-drop is kept, so `save`
   writes straight back to it; without the API, Open uses a file input and Save
-  downloads. Save writes the source text exactly as shown in Source.
-- **Template operations**: add, rename, delete, recolor — each one `commitDoc`
-  call that also carries the template's comments and color.
+  downloads. Save writes the source text exactly as it is.
 - **Keyboard**: Ctrl+S save, Ctrl+Shift+S save as, Ctrl+O open, Ctrl+Z undo,
-  Ctrl+Y / Ctrl+Shift+Z redo; `beforeunload` guard and `confirmDiscard()` on
-  new/open/sample.
+  Ctrl+Y / Ctrl+Shift+Z redo. In a text field Undo is the browser's, except in
+  an empty one and in fields marked `data-live` (`NameField`), whose letters
+  are already in the document.
+
+### `web/src/hooks/useDesign.ts` — state of Design and Try it
+
+- What is selected, open and being asked, and the one way those screens change
+  the document: `change` reads the document into a tree (`toModel`), runs an
+  edit from `lib/layerEdits.ts`, and commits `toDoc` of it.
+- `step(undo | redo)` puts the selection and open folders back by name, since
+  folders get new ids when text is parsed again.
+- Remembers what a tick replaced ("I'll name them later", "Different for
+  each"), for this visit only, so it can be ticked back.
+
+### `web/src/hooks/useKeepFocus.ts`
+
+Moves the keyboard focus somewhere sensible when an edit removes the control
+that had it.
 
 ### `web/src/hooks/useFhDocument.ts` — document state
 
@@ -163,8 +190,9 @@ The only place the source text changes.
 
 - `applySource(text, discrete?)` — text edits; typing within 800 ms coalesces
   into one undo step.
-- `commitDoc(update)` — designer edits; always builds on the freshest parsed
-  document so several commits in one tick compose.
+- `commitDoc(update, typing?)` — designer edits; always builds on the freshest
+  parsed document so several commits in one tick compose. Returning null changes
+  nothing; edits in a row with the same `typing` key are one undo step.
 - `undo` / `redo` (100 steps), `load(text)` (new document, clears history),
   `markSaved()`, and `dirty`, `canUndo`, `canRedo`, `doc`, `issues`.
 - Parses once per change and runs `reconcileIds` against the previous
@@ -248,14 +276,56 @@ All return new trees; never mutate.
   this action applies to": the whole selection when the row acted on is part
   of it, otherwise just that row.
 
-### `web/src/lib/kit.ts` — "start from a kit" and starter blocks
+### `web/src/lib/layers.ts` — folders sorted by layers
 
-- `buildKit(options)` / `buildKitDocument(options)` — turns the New dialog's
-  answers (`KitOptions`: sort levels and their names, project folders, extra
-  top folders, numbering, optional top folder) into a complete `.fh`
-  document. The first sort level is written at the root; each deeper level
-  becomes a block (`YEARS`, `CLIENTS`, …) so it is defined once; project
-  folders become the `PROJECT` block.
+The model behind Design. A `Tree` holds the top folders (areas) and the shared
+lists (`defs`, the `@template`s); an area can have `layers`, and each of its
+folders knows which layer it belongs to (`role`).
+
+- `toModel(doc)` reads a document, matching each area's `#:` lines to its
+  folders (`stale` when they no longer fit); `toDoc(tree, doc)` writes it back.
+  Reading and writing without a change gives the same text.
+- `read(tree, area)` takes an area apart into `Parts` (the folders of each
+  layer, what goes inside the last one); `build` puts them back together,
+  writing repeats once as `EACH-…` templates. `SET-n` templates are lists that
+  were split off or shared by hand.
+- `spread` / `insideOf` / `kidsOf` read a list with its inserts expanded: use
+  them, never `kids`, to see what a person sees.
+- `apart` copies folders so they stop following the others, `tidy` drops
+  repeats that nothing uses, `findLayers` recognizes layers in a file without
+  them, `keepLayers(next, prev)` carries renames made in the Blocks editor into
+  the `#:` lines.
+
+### `web/src/lib/layerEdits.ts` — every change Design can make
+
+Plain functions on a `Tree` the caller owns, run through `edit` (one folder) or
+`editLayers` (an area's layers). They return an `Outcome`: what to select, what
+to tell the person, or `refused` with the reason and nothing changed.
+
+### `web/src/lib/presets.ts` — the starting points
+
+`PRESETS` and `BLANK`, `presetTree(preset)`, the part a person fills in on the
+start screen (`yours`, `changeYours`), its preview (`peek`), and the words Try
+it uses for that kind of work (`wordsOf`).
+
+### `web/src/lib/trial.ts` — the questions of Try it
+
+- `jobOf(tree)` finds who the work is for and which steps it goes through;
+  `moments(job)` turns that into questions in the person's own words.
+- `judge(...)` says what an answer means. It only calls something wrong when
+  the folders show it (nothing keeps rounds apart, a change reaches everyone,
+  the person turned back); otherwise it takes their word.
+- `twoPlaces` (one name in two places) and `crowd` (50 clients) are the checks
+  the app does by itself.
+
+### `web/src/lib/library.ts` — everything someone made
+
+The list on the start screen, in IndexedDB (`fh-library`): the text, the file
+it was saved to if any, and when. `keepStructure`, `listKept`,
+`forgetStructure`, `findByHandle`.
+
+### `web/src/lib/kit.ts` — starter blocks
+
 - `starterBlocks()` — the ready-made blocks offered in the sidebar, most
   generally useful first (the sidebar shows the first five, then "Show all");
   `describeStarter` lists a block's contents for its tooltip;
@@ -263,10 +333,9 @@ All return new trees; never mutate.
 
 ### `web/src/lib/samples.ts` — the bundled examples
 
-- `SAMPLES` — the list shown in the New dialog and the menu: file name, label,
+- `SAMPLES` — the list shown in the menu: file name, label,
   a one-line description and the feature the example shows. Adding an example
   means adding the `.fh` file to `public/samples/` and an entry here.
-- `STARTUP_SAMPLE` — what a brand-new profile opens on.
 - `fetchSample(value)` — the example's text, fetched once and remembered.
 - Rules for an example (checked by `verify.ts`): no errors or warnings, no
   merged duplicates, every block used and colored, and a comment above `@root`
@@ -297,8 +366,8 @@ All return new trees; never mutate.
 
 ### `web/src/lib/session.ts` — what the app remembers
 
-- `loadSession` / `saveSession` — the open structure, in localStorage, so the
-  app reopens where it was. `isFirstRun` decides whether to greet with New.
+- `loadSession` / `saveSession` — the open structure, and screen, in localStorage,
+  so the app reopens where it was.
 - `listRecent`, `rememberFile`, `forgetFile` — recent file handles in
   IndexedDB; `hasAccess(handle, ask)` re-checks permission before reopening.
 
@@ -323,12 +392,16 @@ All return new trees; never mutate.
 
 | File | Role |
 | --- | --- |
-| `Sidebar.tsx` | Left pane. Root plus the template list: color dot, name, `N×` use count (or "unused"), filter (7+ templates), new-template input. Template rows are drag sources (`TEMPLATE_MIME`). |
+| `StartScreen.tsx` | The start screen: presets, the preview of the picked one with the names to fill in, and the structures made before. |
+| `DesignView.tsx` | Design: the layers (`LayersSide`) or the panel for one folder (`HandPanel`), beside the live list of folders. |
+| `TryView.tsx` | Try it: the questions, the checks the app does by itself, and the folders as in a file browser (icons or list). Under 1066px the question and verdict show under the folders. |
+| `NameField.tsx` | A name that is applied on every letter. When what was typed can't be used, or on Escape, the old name comes back. |
+| `BlocksEditor.tsx` | The Blocks editor: the three panes below, their selection and widths, the template operations (each one `commitDoc` call that also carries the template's comments and color), the status bar and the mobile tabs. |
+| `Sidebar.tsx` | Left pane of the Blocks editor. Root plus the template list: color dot, name, `N×` use count (or "unused"), filter (7+ templates), new-template input. Template rows are drag sources (`TEMPLATE_MIME`). |
 | `BlocksView.tsx` | Blocks view: the current folder as a board of cards (one per folder, listing its contents); blocks are colored bricks; cards accept blocks dragged from the sidebar; click a folder name to go into it. Starts inside the top folder when there is only one. Folders render recursively as boxes inside boxes (`.card` at the top level, `.subcard` below); only inserts are bricks. Add shows on hover or while dragging. On touch, Move then a tap places an item. |
-| `Crumbs.tsx` | The path at the top of the editor. In Columns and Blocks it is the path inside the section; after going into a block it starts with the way back (`origins` / `onBackTo` in `ViewProps`, kept in `App`). |
+| `Crumbs.tsx` | The path at the top of the editor. In Columns and Blocks it is the path inside the section; after going into a block it starts with the way back (`origins` / `onBackTo` in `ViewProps`, kept in `BlocksEditor`). |
 | `WhatsNewDialog.tsx` | Shows `CHANGELOG.md` (imported raw at build time) and the app version. |
 | `ColumnsView.tsx` | Columns view: one column per level. Selecting a folder opens its children in the next column; selecting a block opens the block's own contents (edits there change the block everywhere). Each column knows which tree it edits (root or a block). Exports the `ViewProps` shared with `BlocksView`. |
-| `NewDialog.tsx` | The New dialog. Step 1 is a gallery of cards: Guided setup, Blank, Copy a folder, and the bundled examples (`lib/samples.ts`). Whatever is picked shows in the live preview; an example opens in one click (or a double-click on its card). Guided setup continues to two more steps and produces `.fh` text via `lib/kit.ts`. |
 | *(all three views)* | Share drag types `TEMPLATE_MIME` (a block from the sidebar) and `NODE_MIME` (something being moved), the `reveal` prop (Find asks a view to show a node), and the rename / move helpers in `lib/treeEdit.ts`. |
 | `NameInput.tsx` | Inline rename field used by the Blocks and Columns views. |
 | `EditorPane.tsx` | Centre pane. A Find box (Ctrl+F) searches names in the section and reveals the pick in the current view. Three views chosen by a segmented control (`Columns`, `List`, `Blocks`; remembered in localStorage) plus a Source toggle. Header (section title; for a template: color, rename, delete) + Tree/Source toggle. Expand all / Collapse all act on the section being edited. Tree mode renders `Designer` for the selected section; Source mode renders `CodePane` for the whole file plus the issue list. Owns collapsed-folder and expanded-insert state so it survives switching sections. |
@@ -343,9 +416,10 @@ All return new trees; never mutate.
 
 ### Layout & styling (`web/src/index.css`)
 
-- Desktop: header / `.workspace` (sidebar · editor · output, resizable) /
+- Header, then one screen: a `.page` that scrolls (start, Design, Try it), or
+  `.blocks-editor`: `.workspace` (sidebar · editor · output, resizable) /
   status bar.
-- ≤ 860px: one pane at a time, chosen by `.app[data-tab]`, with a bottom tab
+- Blocks editor ≤ 860px: one pane at a time, chosen by `.blocks-editor[data-tab]`, with a bottom tab
   bar; rows grow to touch size and the selected row's actions move onto their
   own line.
 - Colors are CSS variables at the top of the file. `html[data-theme="light"]`
@@ -354,10 +428,10 @@ All return new trees; never mutate.
 - Block colors: the element sets `--c` inline. Borders use `--c`; text uses
   `--ink-c`, which the light theme mixes toward black.
 - Order: base rules by area, then one block of responsive rules at the end
-  (≤ 1180px, ≤ 860px, touch). Put new media rules there, not beside the base
+  (≤ 1180px, ≤ 860px, touch, then the start screen, Design and Try it). Put new media rules there, not beside the base
   rule.
-- The Electron title-bar overlay color is set in `electron/main.cjs` and
-  stays dark in both themes.
+- The Electron title-bar overlay follows the theme: `App` writes `--bg-elev` to
+  `<meta name="theme-color">` and `electron/main.cjs` listens for it.
 
 ---
 
@@ -371,6 +445,9 @@ Covers:
 - the example list: `lib/samples.ts` matches the files, and every example is
   clean (see the rules under `lib/samples.ts`);
 - starter blocks: unique names, clean trees;
+- layers (`verify-layers.ts`): every preset, example and fixture survives
+  reading and writing unchanged; the named edits; Try it's verdicts; and
+  thousands of random edits after which the file must match the screen;
 - parsing (indentation, labels, colors, legacy directives), resolution
   (in-place splice, circular / missing templates);
 - comments surviving designer edits; the folder marker; validation (illegal
@@ -385,9 +462,9 @@ Prints `ALL CHECKS PASSED` on success.
 `web/scripts/ui-check.mjs`, run by `npm run test:ui`, builds nothing itself:
 run `npm run build` first. It serves `dist/`, opens it in an installed Chrome
 or Edge through `playwright-core` (`FH_BROWSER=chrome|msedge`), and checks
-the three views, drag and keyboard editing, Find, the New and Create dialogs,
-the examples, starter blocks, fill-in names, the path back and the phone
-layout. The big structures it edits are opened from `scripts/fixtures/`.
+the start screen, Design, Try it, keeping and reopening, then the Blocks
+editor (three views, drag and keyboard editing, Find, starter blocks, the path
+back), the Create dialog, the examples, fill-in names and the phone layout. The big structures it edits are opened from `scripts/fixtures/`.
 
 ## Commands (run inside `web/`)
 
@@ -431,7 +508,9 @@ via `/DAppSourceDir`. Requires Node.js and Inno Setup 6
   `bump-version.ps1`, never by hand.
 - The source text changes only through `applySource` / `commitDoc`
   (`hooks/useFhDocument.ts`).
-- Designer edits produce new trees via `lib/treeEdit.ts` — no in-place mutation.
+- Blocks editor edits produce new trees via `lib/treeEdit.ts` — no in-place
+  mutation. Design edits go through `useDesign` and `lib/layerEdits.ts`, which
+  work on a tree made for that one edit.
 - Use `isFileNode(node)` for file-vs-folder; never test the name directly.
 - In the UI a `@template` is called a **block**; the file format and the code
   keep the word "template". Every view must apply renames through

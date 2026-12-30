@@ -6,6 +6,7 @@ import { fillBlanks, findBlanks } from "../lib/blanks";
 import { createOnDisk, scanDestination, supportsFsAccess } from "../lib/folders";
 import type { CreateResult, DiskPlan } from "../lib/folders";
 import { CheckLine } from "./OutputPane";
+import { shown } from "../lib/layers";
 import { FileIcon, FolderArrowIcon, FolderIcon, XIcon } from "./icons";
 
 interface CreateDialogProps {
@@ -35,6 +36,14 @@ export default function CreateDialog({ doc, initialTemplate, onClose }: CreateDi
   const [result, setResult] = useState<CreateResult | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const supported = supportsFsAccess();
+
+  // Repeats that Design writes are named by what they repeat; the ones it splits off have no name worth showing.
+  const blocks = doc.templateOrder.filter((t) => !/^SET-\d+$/.test(t));
+  const blockName = (t: string) => {
+    if (!/^EACH-/.test(t)) return t;
+    const inside = resolveTree(doc.templates[t] ?? [], doc.templates).tree.map((n) => shown(n.name));
+    return `What each ${t.slice(5).replace(/-\d+$/, "").replace(/-/g, " ").toLowerCase()} gets: ${inside.slice(0, 3).join(", ")}${inside.length > 3 ? "…" : ""}`;
+  };
 
   // What will be written: the chosen scope, optionally wrapped in one new folder.
   const planned = useMemo(() => {
@@ -164,25 +173,25 @@ export default function CreateDialog({ doc, initialTemplate, onClose }: CreateDi
                   <input type="radio" name="scope" checked={scope === ""} onChange={() => setScope("")} />
                   <span>
                     <b>Whole structure</b>
-                    <small>Everything under Root</small>
+                    <small>Every folder in it</small>
                   </span>
                 </label>
-                <label className={`radio-card ${scope !== "" ? "active" : ""} ${doc.templateOrder.length ? "" : "disabled"}`}>
+                <label className={`radio-card ${scope !== "" ? "active" : ""} ${blocks.length ? "" : "disabled"}`}>
                   <input
                     type="radio"
                     name="scope"
                     checked={scope !== ""}
-                    disabled={doc.templateOrder.length === 0}
-                    onChange={() => setScope(doc.templateOrder[0] ?? "")}
+                    disabled={blocks.length === 0}
+                    onChange={() => setScope(blocks[0] ?? "")}
                   />
                   <span>
-                    <b>One block</b>
-                    <small>Stamp out a single block, for example one new project</small>
+                    <b>Just one part</b>
+                    <small>For example, the folders for one new project</small>
                     {scope !== "" && (
-                      <select aria-label="Block" value={scope} onChange={(e) => setScope(e.target.value)}>
-                        {doc.templateOrder.map((t) => (
+                      <select aria-label="Part" value={scope} onChange={(e) => setScope(e.target.value)}>
+                        {blocks.map((t) => (
                           <option key={t} value={t}>
-                            {t}
+                            {blockName(t)}
                           </option>
                         ))}
                       </select>

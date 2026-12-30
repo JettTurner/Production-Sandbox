@@ -3,6 +3,18 @@
 Newest first. Each version is a `## X.Y.Z (date)` heading with a `- ` line per change, written for the people using the app.
 `bump-version.ps1` starts each new version's list from the commit messages since the last version, for you to edit.
 
+## 0.3.0 (2026-12-30)
+
+- A start screen: pick what you are organizing (a studio, video, photo shoots, freelance work, a company with offices, books, personal files or nothing yet), type your own names and see the folders before you begin
+- Design: name the layers your folders are sorted by, like clients, then years, then projects, then departments. Add, number, reorder or remove them and every folder follows, in one live list beside them
+- A layer can be different for each folder above it, like the regions of each country
+- Edit by hand: change any folder in the list. It says how many places a change reaches, and can change only one
+- Try it: walk one job through your folders with everyday questions, like where a file goes and what happens when a client asks for changes. It points at what doesn't hold up, with icons or a list
+- Everything you make is kept in the app and listed on the start screen, saved to a file or not
+- Older files open as they were. "Find the layers" can turn folders that repeat into layers without changing any of them
+- The three-pane editor with blocks, columns and the .fh text is now under the menu as Blocks editor
+- The app is light by default. The dark theme is under the menu
+
 ## 0.2.1 (2026-11-16)
 
 - Update package-lock.json

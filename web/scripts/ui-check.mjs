@@ -63,7 +63,6 @@ const pageErrors = [];
 
 async function open(opts = {}) {
   const context = await browser.newContext({ viewport: { width: opts.width ?? 1440, height: opts.height ?? 900 } });
-  if (!opts.firstRun) await context.addInitScript(`try { if (!sessionStorage.getItem("ui-check")) { localStorage.setItem("fh-seen", "1"); sessionStorage.setItem("ui-check", "1"); } } catch (e) {}`);
   await context.addInitScript(FAKE_FS);
   const page = await context.newPage();
   page.on("pageerror", (e) => pageErrors.push(String(e)));
@@ -72,10 +71,15 @@ async function open(opts = {}) {
   await page.waitForTimeout(800);
   return page;
 }
-const sample = async (page, label) => {
+const menu = async (page, label) => {
   await page.click('[aria-label="More actions"]');
   await page.click(`.more-item:has-text("${label}")`);
   await page.waitForTimeout(500);
+};
+// Files and examples open in Design; most checks below are about the Blocks editor.
+const sample = async (page, label) => {
+  await menu(page, label);
+  await menu(page, "Blocks editor");
 };
 // The big real-world structures the checks lean on are test fixtures, not
 // bundled examples; they are opened the way a user opens a file.
@@ -83,6 +87,7 @@ const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
 const fixture = async (page, file) => {
   await page.setInputFiles('input[type="file"][accept*=".fh"]', join(fixturesDir, file));
   await page.waitForTimeout(500);
+  await menu(page, "Blocks editor");
 };
 const view = async (page, name) => {
   await page.click(`.segmented button:has-text("${name}")`);
@@ -187,7 +192,7 @@ try {
   await page.waitForTimeout(600);
   await page.reload();
   await page.waitForTimeout(900);
-  check((await page.inputValue(".doc-name")) === "PBK Vizlab Structure" && (await page.locator(".pill").count()) === 1, "reload restores the document, still marked unsaved");
+  check((await page.inputValue(".doc-name")) === "PBK Vizlab Structure" && (await page.innerText(".file-name")).includes("changed"), "reload restores the document, still marked changed");
   check((await page.innerText(".segmented button.active")).trim() === "Blocks", "reload remembers the view");
 
   // ---- tidy-up ----
@@ -197,18 +202,9 @@ try {
   await page.waitForTimeout(300);
   check((await page.innerText(".sidebar")).toUpperCase().includes("BLOCKS · 3"), "unused blocks can be removed in one click");
 
-  // ---- examples: from the menu, and from the New dialog with a preview ----
+  // ---- examples ----
   await sample(page, "Book series");
   check((await page.inputValue(".doc-name")) === "Book Series" && (await page.innerText(".statusbar .status")).includes("No problems"), "an example opens from the menu with no problems");
-  await page.click('.toolbar button:has-text("New")');
-  check((await page.locator(".kit-cards.examples .kit-card").count()) === 7, "New lists the examples as cards");
-  await page.click('.kit-card:has-text("Photo shoots")');
-  await page.waitForTimeout(400);
-  const shown = await page.innerText(".wizard-count");
-  check((await page.innerText(".wizard-tree")).includes("{yymmdd}_{Client}_{Shoot}") && (await page.innerText(".dialog-foot .btn.primary")).trim() === "Open this example", "picking an example previews it before anything is replaced");
-  await page.click(".dialog-foot .btn.primary");
-  await page.waitForTimeout(500);
-  check((await page.inputValue(".doc-name")) === "Photo Shoots" && `${await page.innerText(".stats div:nth-child(1) dd")} folders` === shown, `the example opens as previewed (${shown})`);
 
   // ---- starter blocks ----
   check((await page.locator(".starter").count()) === 5, "the sidebar shows the first starter blocks");
@@ -218,18 +214,8 @@ try {
   await page.waitForTimeout(300);
   check((await page.locator('.side-item:has-text("MONTHS")').count()) === 1, "a starter block is added as a block");
 
-  // ---- New: guided setup; fill-in names; create with a dry run ----
-  await page.click('.toolbar button:has-text("New")');
-  await page.click(".dialog-foot .btn.primary");
-  await page.click('.chip:has-text("By client")');
-  await page.waitForTimeout(200);
-  const count = await page.innerText(".wizard-count");
-  await page.click(".dialog-foot .btn.primary");
-  await page.fill("#kit-name", "Studio");
-  await page.click(".dialog-foot .btn.primary");
-  await page.waitForTimeout(500);
-  check((await page.inputValue(".doc-name")) === "Studio" && `${await page.innerText(".stats div:nth-child(1) dd")} folders` === count, `kit builds what its preview promised (${count})`);
-  check((await page.innerText(".output .checks")).includes("Project"), "the output says Create will ask for the project name");
+  // ---- fill-in names; create one block with a dry run ----
+  await sample(page, "Client work");
   await page.click('.side-item:has-text("PROJECT")');
   await page.click('.editor-head button:has-text("Create one")');
   await page.fill("#wrap-name", "{yymmdd}_{Client}_{Project}");
@@ -239,7 +225,7 @@ try {
   await page.fill('.blank-row input[aria-label="Project"]', "Tower");
   await page.click('button:has-text("Choose")');
   await page.waitForTimeout(900);
-  check((await page.innerText(".plan-stats .accent b")) === "8", "dry run: 8 new folders, nothing written yet");
+  check((await page.innerText(".plan-stats .accent b")) === "5", "dry run: 5 new folders, nothing written yet");
   check((await page.evaluate(() => window.__dest.count())) === 0, "the dry run created nothing");
   await page.click(".dialog-foot .btn.primary");
   await page.waitForTimeout(700);
@@ -250,17 +236,17 @@ try {
 
   // ---- import an existing folder ----
   await page.click('[aria-label="More actions"]');
-  await page.click('.more-item:has-text("Import a folder")');
+  await page.click('.more-item:has-text("Copy a folder you have")');
   await page.waitForTimeout(600);
+  await menu(page, "Blocks editor");
   check((await page.inputValue(".doc-name")) === "OldStudio" && (await page.innerText(".stats div:nth-child(1) dd")) === "4", "import reads a folder's layout (hidden folders skipped)");
 
   // ---- theme and what's new ----
-  await page.click('[aria-label="More actions"]');
-  await page.click('.more-item:has-text("Light theme")');
-  const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  check((await page.evaluate(() => document.documentElement.dataset.theme)) === "light" && lightBg === "rgb(243, 242, 238)", "light theme repaints the app");
-  await page.click('[aria-label="More actions"]');
-  await page.click('.more-item:has-text("Dark theme")');
+  const themed = () => page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor].join(" "));
+  check((await themed()) === "light rgb(238, 242, 246)", "the app starts in the light theme");
+  await menu(page, "Dark theme");
+  check((await themed()).startsWith("dark rgb(") && !(await themed()).includes("238"), "the dark theme repaints the app");
+  await menu(page, "Light theme");
   await page.click('[aria-label="More actions"]');
   await page.click('.more-item:has-text("What’s new")');
   check((await page.locator(".whatsnew section").count()) >= 1, "What's new shows the changelog");
@@ -327,13 +313,132 @@ try {
     await multi.context().close();
   }
 
-  // ---- first run opens the New dialog ----
-  const fresh = await open({ firstRun: true });
-  check((await fresh.locator(".dialog.wizard").count()) === 1, "a first run starts in the New dialog");
-  await fresh.context().close();
+  // ---- start screen ----
+  {
+    const p = await open();
+    const press = (name, exact = true) => p.getByRole("button", { name, exact }).first().click();
+    const wait = (ms = 200) => p.waitForTimeout(ms);
+    const makes = async () => (await p.innerText(".header .make")).replace(/\D/g, "");
+    const row = (name) => p.locator(".row-name", { hasText: name }).first();
+    check((await p.innerText("h1")) === "What are you organizing?" && (await p.locator(".preset").count()) === 8, "a first run starts on the start screen with 8 starting points");
+    await p.getByLabel("Add a client").fill("Acme");
+    await p.keyboard.press("Enter");
+    const shown = (await p.innerText(".peek-head span")).replace(/\D/g, "");
+    await press("Start designing");
+    await wait(400);
+    check((await makes()) === shown, `it opens with as many folders as the preview showed (${shown})`);
+
+    // ---- Design: the layers ----
+    const add = p.getByLabel("Add to Clients");
+    await add.fill("Bolt");
+    await p.keyboard.press("Enter");
+    await wait();
+    check((await makes()) === "194" && (await row("Bolt").count()) === 1, "Design: a client added to the layer is in the list with everything in it");
+    await p.keyboard.press("Control+z");
+    await wait();
+    check((await makes()) === shown && (await p.locator(".row-name", { hasText: "01_Planning" }).count()) === 1, "Undo takes it back from the empty field, and the list stays open where it was");
+    await p.keyboard.press("Control+y");
+    await wait();
+    check((await makes()) === "194", "Redo brings it back");
+    await press("Bolt");
+    await p.keyboard.press("Control+a");
+    await p.keyboard.type("Acme");
+    check((await p.innerText(".folders .note.info")).includes("already"), "a name that is taken is refused");
+    await p.keyboard.press("Enter");
+    await wait();
+    check((await p.locator(".tag2", { hasText: "Bolt" }).count()) === 1 && (await p.locator(".tag2", { hasText: /^Acm$/ }).count()) === 0, "and the old name comes back");
+    await p.getByLabel("Move Years up").click();
+    await wait();
+    check((await p.locator(".layers .where").allInnerTexts())[1] === "Inside every year", "moving a layer sorts everything again");
+    await p.locator(".layers h1").click();
+    await p.keyboard.press("Control+z");
+    await wait();
+
+    // ---- Edit by hand ----
+    await press("Edit by hand");
+    await row("02_Photo").click();
+    await press("Change only this one");
+    await wait();
+    check((await p.innerText(".hand-says")).length > 0 && (await p.locator(".hand .note.warn").count()) === 0, "Edit by hand: Change only this one makes it separate");
+    await row("Library").click();
+    await wait();
+    await p.keyboard.press("Enter");
+    await wait();
+    await p.keyboard.type("Brand");
+    await p.keyboard.press("Tab");
+    await wait();
+    check((await p.locator(".row2.picked").evaluate((e) => e.style.getPropertyValue("--depth"))) === "1" && (await p.locator(".row-edit:focus").inputValue()) === "Brand", "typing: Enter adds a folder, Tab moves it inside, and the keyboard stays in the name");
+    await press("Try it from here");
+    await wait(300);
+
+    // ---- Try it ----
+    check((await p.innerText(".browser-bar nav .now")) === "Brand", "Try it opens on the folder that was being edited");
+    await p.locator(".answer .primary").click();
+    check((await p.innerText(".moment-open .note")).length > 0, "Try it: an answer gets a verdict");
+    check((await p.locator(".file-item", { hasText: "Signed contract" }).count()) === 1, "and the file is in the folder");
+    await press("What’s next?");
+    await press("Icons");
+    check((await p.locator(".files.icons").count()) === 1 && (await p.locator(".moment small").first().innerText()) === "works", "the next question opens, and folders can be shown as icons");
+
+    // ---- everything is kept ----
+    await press("Design");
+    await press("Back to layers");
+    await press("Jobs");
+    await add.fill("Last");
+    await p.keyboard.press("Enter");
+    await p.reload();
+    await p.waitForTimeout(900);
+    check((await p.locator(".tag2", { hasText: "Last" }).count()) === 1, "a change made right before a reload is still there");
+    await p.waitForTimeout(700);
+    await press("Start", false);
+    await p.waitForTimeout(500);
+    await p.locator(".preset", { hasText: "Personal files" }).click();
+    await press("Start designing");
+    await p.waitForTimeout(800);
+    await press("Start", false);
+    await p.waitForTimeout(500);
+    check((await p.locator(".saved-row").count()) === 2, "both structures are on the start screen");
+    await p.locator(".saved-row", { hasText: "My studio" }).click();
+    await p.waitForTimeout(500);
+    check((await p.locator(".tag2", { hasText: "Last" }).count()) === 1, "and open the way they were left");
+
+    // ---- an older file ----
+    await menu(p, "Creative studio");
+    const before = await makes();
+    await press("Find the layers");
+    await wait(400);
+    check((await p.locator(".layer").count()) >= 4 && (await makes()) === before, `layers are found in an older file without changing a folder (${before})`);
+
+    // ---- make ----
+    await p.click(".header .make");
+    await p.click('button:has-text("Choose")');
+    for (const f of await p.locator(".blank-row input").all()) await f.fill("X");
+    await p.waitForTimeout(900);
+    await p.click(".dialog-foot .btn.primary");
+    await p.waitForTimeout(1200);
+    check((await p.evaluate(() => window.__dest.count())) === Number(before), "Make makes exactly the folders the button promised");
+    await p.context().close();
+  }
 
   // ---- phone layout ----
   const phone = await open({ width: 390, height: 844 });
+  const fits = () => phone.evaluate(() => [...document.querySelectorAll("html, .page")].every((e) => e.scrollWidth <= e.clientWidth));
+  let fit = await fits();
+  await phone.click('button:has-text("Start designing")');
+  await phone.waitForTimeout(300);
+  fit = (await fits()) && fit;
+  await phone.click('button:has-text("Edit by hand")');
+  await phone.waitForTimeout(300);
+  fit = (await fits()) && fit;
+  await phone.click('.mode-switch button:has-text("Try it")');
+  await phone.waitForTimeout(300);
+  await phone.click('.file-item:has-text("Library")');
+  await phone.click(".answer .primary");
+  await phone.waitForTimeout(200);
+  fit = (await fits()) && fit;
+  check(fit, "phone: the start screen, Design and Try it fit the width");
+  check(await phone.locator(".answer.said .note").isVisible(), "phone: the verdict shows under the folder that was picked");
+  await menu(phone, "Blocks editor");
   check((await phone.locator(".mobile-tabs button").count()) === 3 && !(await phone.isVisible(".sidebar")), "phone: one pane at a time behind bottom tabs");
   await phone.click('.mobile-tabs button:has-text("Output")');
   check(await phone.isVisible(".output"), "phone: the Output tab shows the output");
@@ -342,7 +447,7 @@ try {
   check(pageErrors.length === 0, `no page errors${pageErrors.length ? `: ${pageErrors[0]}` : ""}`);
 } catch (err) {
   failures++;
-  console.log(`  FAIL the run stopped early: ${err.message.split("\n")[0]}`);
+  console.log(`  FAIL the run stopped early: ${err.message.split("\n").slice(0, 4).join(" ")}`);
 } finally {
   await browser.close();
   await new Promise((resolve) => server.httpServer.close(resolve));

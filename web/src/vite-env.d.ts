@@ -13,6 +13,7 @@ interface FileSystemFileHandle {
   requestPermission?(options?: { mode?: "read" | "readwrite" }): Promise<"granted" | "denied" | "prompt">;
   createWritable(): Promise<FileSystemWritableFileStream>;
   getFile(): Promise<File>;
+  isSameEntry?(other: FileSystemFileHandle): Promise<boolean>;
 }
 
 interface FileSystemDirectoryHandle {

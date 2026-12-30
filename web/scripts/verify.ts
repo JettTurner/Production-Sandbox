@@ -11,8 +11,9 @@ import { removeNode, insertChild, updateNode, moveNode, insertRelative, makeInse
 import { makeFolder } from "../src/lib/treeEdit";
 import { reconcileIds, cloneWithNewIds } from "../src/lib/ids";
 import { planTree, nameProblem } from "../src/lib/validate";
-import { buildKit, buildKitDocument, cleanNames, defaultKitOptions, describeStarter, starterBlocks, uniqueTemplateName } from "../src/lib/kit";
-import { SAMPLES, STARTUP_SAMPLE } from "../src/lib/samples";
+import { describeStarter, starterBlocks, uniqueTemplateName } from "../src/lib/kit";
+import { verifyLayers } from "./verify-layers";
+import { SAMPLES } from "../src/lib/samples";
 import { renamedNode, moveSibling, moveToParent, findByName } from "../src/lib/treeEdit";
 import { scanDestination, createOnDisk, readFolder } from "../src/lib/folders";
 import { dateBlanks, fillBlanks, findBlanks, usesDateBlanks } from "../src/lib/blanks";
@@ -40,10 +41,10 @@ const files = [...sampleFiles.map((f) => join(samplesDir, f)), ...readdirSync(fi
 
 {
   console.log("\n== the example list ==");
-  const listed = [...SAMPLES.map((s) => s.value), STARTUP_SAMPLE].sort();
+  const listed = SAMPLES.map((s) => s.value).sort();
   check(JSON.stringify(listed) === JSON.stringify(sampleFiles.map((f) => f.replace(/\.fh$/, "")).sort()), "every example file is listed in lib/samples.ts, and nothing else is");
   check(SAMPLES.every((s) => s.label && s.blurb && s.shows), "every example has a label, a description and what it shows");
-  for (const s of [...SAMPLES.map((x) => x.value), STARTUP_SAMPLE]) {
+  for (const s of SAMPLES.map((x) => x.value)) {
     const { doc, issues } = parseFh(readFileSync(join(samplesDir, `${s}.fh`), "utf-8"));
     const plan = doc ? planTree(resolveDoc(doc).tree) : null;
     const unused = doc ? doc.templateOrder.filter((t) => !countTemplateUses([doc.root, ...Object.values(doc.templates)])[t]) : [];
@@ -337,27 +338,6 @@ console.log(`\n== behavior checks ==`);
 }
 
 {
-  // ---- kit generator: answers -> a complete, valid .fh ----
-  const o = { ...defaultKitOptions(2026), topFolder: "STUDIO" };
-  const text = buildKit(o);
-  const { doc, issues } = parseFh(text);
-  check(!!doc && issues.length === 0, "kit output parses with no issues");
-  if (doc) {
-    check(doc.templateOrder.join(",") === "YEARS,PROJECT", `kit makes one block per deeper level + PROJECT (${doc.templateOrder.join(",")})`);
-    const top = doc.root[0];
-    check(top.name === "STUDIO" && top.children.map((n) => n.name).join(",") === "01_Design,02_Production,03_Library,04_Admin,05_Archive", `top folders numbered (${top.children.map((n) => n.name).join(",")})`);
-    const r = resolveDoc(doc);
-    const plan = planTree(r.tree);
-    check(r.errors.length === 0 && plan.errors === 0 && plan.duplicates === 0, "kit output resolves and validates");
-    // STUDIO + 5 top + 2 depts x 2 years x (year + project + 7) = 1 + 5 + 4*9
-    check(countNodes(plan.tree).folders === 42, `kit folder count (${countNodes(plan.tree).folders})`);
-    check(serializeFh(doc) === text, "kit output is already in canonical form");
-  }
-  const flat = parseFh(buildKit({ ...defaultKitOptions(2026), sortBy: [], extras: [], numberTop: false })).doc!;
-  check(flat.root.length === 1 && flat.root[0].name === "{Project}" && flat.templateOrder.join() === "PROJECT", "no sorting: just a project");
-  const bare = buildKitDocument({ ...defaultKitOptions(2026), sortBy: ["client"], projectFolders: [], extras: [] });
-  check(bare.templateOrder.length === 0 && bare.root.map((n) => n.name).join(",") === "01_Client-A,02_Client-B", "no project folders: no PROJECT block");
-  check(cleanNames([" A ", "a", "", "#x", "B/"]).join(",") === "A,B", "kit names are trimmed, de-duplicated and filtered");
   // starter blocks
   const starters = starterBlocks(2026);
   check(starters.length >= 10 && starters.every((s) => s.build().length > 0), "starter blocks build");
@@ -549,6 +529,8 @@ diskChecks()
     console.log(`  FAIL disk checks threw: ${(err as Error).message}`);
   })
   .then(() => {
+verifyLayers(check);
+
     console.log(`\n${failures === 0 ? "ALL CHECKS PASSED" : `${failures} CHECK(S) FAILED`}`);
     process.exit(failures === 0 ? 0 : 1);
   });

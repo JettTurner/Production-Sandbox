@@ -12,14 +12,19 @@
  */
 
 const SESSION_KEY = "fh-session";
-const SEEN_KEY = "fh-seen";
 const MAX_SESSION_BYTES = 2_000_000;
 const MAX_RECENT = 6;
+
+/** The screens: the start screen, the two sides of a structure, and the Blocks editor. */
+export type Mode = "start" | "design" | "try" | "blocks";
 
 export interface Session {
   source: string;
   fileName: string | null;
   unsaved: boolean;
+  mode: Mode;
+  /** Which entry of the list on the start screen this is (lib/library.ts). */
+  keptId: string | null;
 }
 
 export function loadSession(): Session | null {
@@ -28,7 +33,8 @@ export function loadSession(): Session | null {
     if (!raw) return null;
     const s = JSON.parse(raw) as Partial<Session>;
     if (typeof s.source !== "string" || !s.source.trim()) return null;
-    return { source: s.source, fileName: typeof s.fileName === "string" ? s.fileName : null, unsaved: !!s.unsaved };
+    const mode = (["start", "design", "try", "blocks"] as const).find((m) => m === s.mode) ?? "design";
+    return { source: s.source, fileName: typeof s.fileName === "string" ? s.fileName : null, unsaved: !!s.unsaved, mode, keptId: typeof s.keptId === "string" ? s.keptId : null };
   } catch {
     return null;
   }
@@ -40,17 +46,6 @@ export function saveSession(s: Session): void {
     else localStorage.setItem(SESSION_KEY, JSON.stringify(s));
   } catch {
     /* storage full or blocked: nothing to do */
-  }
-}
-
-/** True the very first time the app runs in this browser profile. */
-export function isFirstRun(): boolean {
-  try {
-    if (localStorage.getItem(SEEN_KEY)) return false;
-    localStorage.setItem(SEEN_KEY, "1");
-    return true;
-  } catch {
-    return false;
   }
 }
 
